@@ -1,0 +1,11 @@
+services:
+  attendance:
+    build: .
+    ports: ["127.0.0.1:8001:8001"]
+    environment:
+      ATTENDANCE_TOKEN: ${ATTENDANCE_TOKEN:?Set ATTENDANCE_TOKEN in .env}
+    volumes:
+      - attendance-data:/app/data
+      - ./models:/app/models:ro
+volumes:
+  attendance-data:

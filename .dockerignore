@@ -1,0 +1,10 @@
+.git
+.venv
+data
+models
+.env
+__pycache__
+.pytest_cache
+test-fixtures-private
+tests
+*.log
