@@ -60,6 +60,8 @@ python -m pytest -q
 
 Các test này **không đo độ chính xác nhận diện**. Kiểm tra riêng với model thật và ảnh công khai được ghi trong `VALIDATION.md`. Webcam và chống giả mạo cần đánh giá độc lập trước mọi ứng dụng thực tế.
 
+Sau khi tải model, có thể tái hiện smoke test bằng `python smoke_model.py`. Script tải một ảnh NASA công khai vào bộ nhớ, dùng database tạm và kiểm tra luồng inference/điểm danh; không lưu ảnh hoặc embedding vào repo.
+
 ## Dữ liệu và bảo mật
 
 Embedding vẫn là dữ liệu sinh trắc, dù không lưu ảnh gốc. Chỉ dùng dữ liệu có sự đồng ý và giữ DB trên máy được bảo vệ. Token trong giao diện chỉ giữ trong bộ nhớ trang. Không public server; bản mẫu chưa có TLS, RBAC, mã hóa DB, rate limiting hoặc audit log. Endpoint xóa xóa embedding và lịch sử tương ứng; người vận hành vẫn cần xử lý bản backup riêng nếu có.
