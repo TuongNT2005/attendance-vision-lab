@@ -17,7 +17,7 @@ def csv_safe(value):
     return "'"+s if s.lstrip().startswith(('=','+','-','@')) else s
 
 def create_app(db_path=None,engine=None):
-    app=FastAPI(title='Attendance Vision Lab',version='1.0.0')
+    app=FastAPI(title='Attendance Vision Lab',version='2.0.0')
     store=Store(db_path or os.getenv('ATTENDANCE_DB','data/attendance.db'))
     gate=VerificationGate();engine_lock=Lock();app.state.engine=engine;app.state.store=store
     def authorize(x_api_key:str=Header(default='')):
@@ -40,6 +40,18 @@ def create_app(db_path=None,engine=None):
     def health():return {'status':'ok','models_loaded':app.state.engine is not None,'token_configured':bool(os.getenv('ATTENDANCE_TOKEN'))}
     @app.get('/api/people',dependencies=[Depends(authorize)])
     def people():return store.people()
+    @app.post('/api/enroll/batch',dependencies=[Depends(authorize)])
+    async def enroll_batch(person_id:str=Form(...),name:str=Form(...),consent:bool=Form(False),files:list[UploadFile]=File(...)):
+        if not consent:raise HTTPException(422,'Explicit consent is required')
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}',person_id) or not 1<=len(name.strip())<=100:raise HTTPException(422,'Invalid person ID or name')
+        if not 1<=len(files)<=5:raise HTTPException(422,'Use between 1 and 5 images')
+        model=get_engine();features=[];qualities=[]
+        try:
+            for file in files:
+                feature,quality=model.extract(await image_bytes(file));features.append(feature);qualities.append(quality)
+            store.enroll_many(person_id,name.strip(),features,model.version)
+        except FaceError as exc:raise HTTPException(422,str(exc)) from exc
+        return {'person_id':person_id,'sample_count':len(features),'qualities':qualities,'model_version':model.version}
     @app.post('/api/enroll',dependencies=[Depends(authorize)])
     async def enroll(person_id:str=Form(...),name:str=Form(...),consent:bool=Form(False),file:UploadFile=File(...)):
         if not consent:raise HTTPException(422,'Explicit consent is required to store face embeddings')
@@ -61,7 +73,7 @@ def create_app(db_path=None,engine=None):
         except FaceError as exc:
             gate.observe(session_id,None,'')
             raise HTTPException(422,str(exc)) from exc
-        person,score=choose_match(feature,store.candidates(model.version))
+        person,score=choose_match(feature,store.candidates(model.version),threshold=float(os.getenv('MATCH_THRESHOLD','.5')),margin=float(os.getenv('MATCH_MARGIN','.05')))
         verified,count=gate.observe(session_id,person,sha256(raw).hexdigest())
         if not person:return {'status':'unknown','score':round(score,4),'frames':0}
         if not verified:return {'status':'pending','frames':count,'required_frames':gate.required,'score':round(score,4)}

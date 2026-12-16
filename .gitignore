@@ -7,3 +7,4 @@ models/
 .env
 *.log
 test-fixtures-private/
+reports/tests.xml

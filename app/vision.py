@@ -6,6 +6,28 @@ import numpy as np
 
 class FaceError(ValueError): pass
 
+def landmark_pose(face):
+    points=np.asarray(face[4:14],dtype=float).reshape(5,2)
+    eyes=points[:2][np.argsort(points[:2,0])]
+    delta=eyes[1]-eyes[0];distance=float(np.linalg.norm(delta))
+    if distance<1:raise FaceError('Invalid eye landmarks')
+    roll=abs(float(np.degrees(np.arctan2(delta[1],delta[0]))))
+    # A 2-D symmetry proxy, deliberately not advertised as 3-D yaw estimation.
+    horizontal=np.array([delta[0],delta[1]])/distance
+    nose_offset=abs(float(np.dot(points[2]-eyes.mean(axis=0),horizontal)))/distance
+    if roll>20:raise FaceError('Head roll exceeds 20 degrees; keep your head upright')
+    if nose_offset>.35:raise FaceError('Face is too far from frontal; look toward the camera')
+    return {'roll_degrees':round(roll,2),'nose_symmetry_offset':round(nose_offset,3)}
+
+def enrollment_template(features,min_similarity=.5):
+    if not 1<=len(features)<=5:raise FaceError('Use between 1 and 5 enrollment images')
+    matrix=np.vstack([unit(f) for f in features])
+    if len(matrix)>1:
+        scores=matrix@matrix.T
+        minimum=float(scores[np.triu_indices(len(matrix),1)].min())
+        if minimum<min_similarity:raise FaceError('Enrollment images are inconsistent; use the same person')
+    return unit(matrix.mean(axis=0))
+
 def unit(vector):
     vector=np.asarray(vector,dtype=np.float32).reshape(-1)
     norm=np.linalg.norm(vector)
@@ -43,6 +65,7 @@ class FaceEngine:
             _,faces=self.detector.detect(image)
             if faces is None or len(faces)!=1:raise FaceError('Exactly one visible face is required')
             face=faces[0]
+            pose=landmark_pose(face)
             x,y,fw,fh=face[:4]
             if min(fw,fh)<70:raise FaceError('Face is too small; move closer')
             crop=image[max(0,int(y)):min(h,int(y+fh)),max(0,int(x)):min(w,int(x+fw))]
@@ -53,4 +76,4 @@ class FaceEngine:
             if sharpness<45:raise FaceError('Face is too blurry')
             aligned=self.recognizer.alignCrop(image,face)
             feature=unit(self.recognizer.feature(aligned))
-        return feature,{'brightness':round(brightness,1),'sharpness':round(sharpness,1),'face_size':round(float(min(fw,fh)),1)}
+        return feature,{'brightness':round(brightness,1),'sharpness':round(sharpness,1),'face_size':round(float(min(fw,fh)),1),**pose}

@@ -1,10 +1,12 @@
-# Attendance Vision Lab
+# Attendance Vision Lab · v2
 
 Bản mẫu điểm danh nhận diện khuôn mặt chạy tại máy, **portfolio prototype được xây với hỗ trợ AI trong tháng 12/2026**. Chưa được triển khai cho tổ chức hoặc đánh giá độ chính xác trên tập người dùng thực.
 
 ## Tính năng
 
 - YuNet phát hiện một khuôn mặt, kiểm tra kích thước, độ sáng và độ nét.
+- Kiểm tra độ nghiêng roll và độ lệch mũi theo đường mắt; đây là heuristic hình học 2D, không phải ước lượng yaw/pitch 3D.
+- Đăng ký 1–5 ảnh, kiểm tra độ nhất quán cosine giữa mẫu rồi tính template trung bình đã chuẩn hóa. Mẫu và template được thay thế trong cùng transaction.
 - Căn chỉnh và tạo embedding SFace 128 chiều, chuẩn hóa rồi so sánh cosine.
 - Ngưỡng độ tương đồng và khoảng cách giữa hai ứng viên giúp trả `unknown` khi không đủ chắc chắn.
 - Xác nhận ba khung hình khác nhau liên tiếp, có TTL và giới hạn số session; không cộng lại cùng bytes ảnh trong một chuỗi xác nhận.
@@ -56,11 +58,24 @@ Model được tải tại revision cố định, ghi checksum trong `models/man
 python -m pytest -q
 ```
 
-20 unit/API tests dùng vector tổng hợp và engine giả lập để kiểm tra chuẩn hóa, từ chối người lạ, mơ hồ, replay cùng frame, TTL, giới hạn session, model version, UTC+7, idempotency, xóa cascade, CSV, auth, consent và workflow đăng ký/điểm danh.
+33 unit/API tests dùng vector tổng hợp và engine giả lập để kiểm tra chuẩn hóa, từ chối người lạ, mơ hồ, replay cùng frame, TTL, giới hạn session, model version, UTC+7, idempotency, xóa cascade, CSV, auth, consent, batch enrollment, mẫu không nhất quán, hình học landmarks và 24 yêu cầu ghi điểm danh đồng thời chỉ tạo một bản ghi.
 
 Các test này **không đo độ chính xác nhận diện**. Kiểm tra riêng với model thật và ảnh công khai được ghi trong `VALIDATION.md`. Webcam và chống giả mạo cần đánh giá độc lập trước mọi ứng dụng thực tế.
 
 Sau khi tải model, có thể tái hiện smoke test bằng `python smoke_model.py`. Script tải một ảnh NASA công khai vào bộ nhớ, dùng database tạm và kiểm tra luồng inference/điểm danh; không lưu ảnh hoặc embedding vào repo.
+
+### Đánh giá nhận diện và hiệu chuẩn ngưỡng
+
+```powershell
+python prepare_demo.py
+python evaluate.py data/public-demo/manifest.json --output reports/public-demo.json
+```
+
+`evaluate.py` nhận manifest tùy chọn: các identity enrollment có nhiều ảnh, probes gắn nhãn người đã đăng ký hoặc `null` cho unknown, và split `calibration`/`test`. Ngưỡng chỉ chọn trên calibration; báo cáo test gồm tỷ lệ nhận đúng, false accept cho unknown, false reject, nhận sai identity, quality rejection và P50/P95. Có thể đặt `MATCH_THRESHOLD`/`MATCH_MARGIN` cho server sau khi đánh giá dữ liệu phù hợp.
+
+Bộ demo dùng 4 ảnh chân dung NASA công khai, 3 identity đăng ký và 1 identity unknown, tạo 32 biến thể ảnh (8 calibration/24 test). **Đây là thử nghiệm biến đổi cùng ảnh gốc**, chưa phải kiểm tra trên các lần chụp độc lập hay dân số thực. Ảnh, embedding và DB không được đưa lên Git. Xem [báo cáo](BENCHMARK.md).
+
+API mới `POST /api/enroll/batch` nhận `files` (1–5 ảnh) cùng `person_id`, `name`, `consent`. API một ảnh cũ vẫn hoạt động; frontend đã dùng endpoint batch.
 
 ## Dữ liệu và bảo mật
 
